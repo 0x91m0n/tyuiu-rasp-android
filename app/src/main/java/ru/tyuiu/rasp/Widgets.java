@@ -119,7 +119,7 @@ final class Widgets {
     private static LocalDate defaultDay(Kind kind, Schedule schedule, Instant now, LocalDate today, String subgroup) {
         return switch (kind) {
             case TODAY -> today;
-            case TOMORROW -> today.plusDays(1);
+            case TOMORROW -> Schedule.nextScheduleDay(today);
             default -> schedule.defaultDay(now, subgroup);
         };
     }
@@ -179,10 +179,11 @@ final class Widgets {
         LocalDate selected = navigation && id != AppWidgetManager.INVALID_APPWIDGET_ID
                 ? WidgetOptions.dateOverride(context, id, kind, today) : null;
         LocalDate target = selected == null ? defaultDay(kind, schedule, now, today, subgroup) : selected;
+        String nextDayLabel = target.equals(today.plusDays(1)) ? "ПАРЫ НА ЗАВТРА" : "НА ПОНЕДЕЛЬНИК";
         String label = switch (kind) {
             case NEXT -> "БЛИЖАЙШАЯ ПАРА";
             case DAY, TODAY, TOMORROW -> target.equals(today) ? "ПАРЫ НА СЕГОДНЯ"
-                    : target.equals(today.plusDays(1)) ? "ПАРЫ НА ЗАВТРА" : "РАСПИСАНИЕ ПАР";
+                    : target.equals(Schedule.nextScheduleDay(today)) ? nextDayLabel : "РАСПИСАНИЕ ПАР";
             case WEEK -> "ПАРЫ НА 7 ДНЕЙ";
             case PROGRESS -> "ПРОГРЕСС ПАРЫ";
         };

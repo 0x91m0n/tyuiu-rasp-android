@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
         week = "week".equals(view);
         followDay = !"tomorrow".equals(view);
         viewedSubgroup = intent.getStringExtra(ScheduleEvents.OPEN_SUBGROUP);
-        if (!followDay) date = Schedule.today().plusDays(1);
+        if (!followDay) date = Schedule.nextScheduleDay(Schedule.today());
         String widgetDate = intent.getStringExtra(ScheduleEvents.OPEN_DATE);
         if (widgetDate != null) {
             try {
@@ -318,10 +318,12 @@ public final class MainActivity extends Activity {
         add(page, dateRow, 22);
 
         LinearLayout shortcuts = row();
+        LocalDate nextDay = Schedule.nextScheduleDay(shownToday);
+        String nextDayLabel = nextDay.equals(shownToday.plusDays(1)) ? "Завтра" : "Понедельник";
         for (int offset = 0; offset < 3; offset++) {
-            LocalDate target = shownToday.plusDays(offset);
+            LocalDate target = offset == 1 ? nextDay : shownToday;
             boolean showWeek = offset == 2;
-            String name = showWeek ? "7 дней" : offset == 0 ? "Сегодня" : "Завтра";
+            String name = showWeek ? "7 дней" : offset == 0 ? "Сегодня" : nextDayLabel;
             var dayButton = button(name, showWeek ? week : !week && date.equals(target), () -> {
                 if (!showWeek) {
                     date = target;

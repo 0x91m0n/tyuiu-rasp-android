@@ -76,6 +76,22 @@ public final class ScheduleSmoke extends Instrumentation {
             require(timed.defaultDay(cutoff, "2").equals(evening.toLocalDate().plusDays(1)),
                     "Show tomorrow two hours after the last lesson");
             require(timed.defaultDay(cutoff, "1").equals(evening.toLocalDate()), "Use the selected subgroup");
+            var saturday = LocalDate.of(2026, 11, 28);
+            var sunday = saturday.plusDays(1);
+            var nextMonday = saturday.plusDays(2);
+            var saturdayLesson = new Schedule.Lesson(saturday.atTime(9, 45), saturday.atTime(11, 20),
+                    "Субботняя пара", "", "", "", "1");
+            var weekend = new Schedule("ПРОВЕРКА-1", "Проверка", List.of(saturdayLesson), false);
+            var weekendCutoff = saturdayLesson.ends().plusSeconds(7200);
+            require(Schedule.nextScheduleDay(saturday).equals(nextMonday)
+                            && Schedule.nextScheduleDay(sunday).equals(nextMonday),
+                    "The weekend shortcut opens Monday");
+            require(weekend.defaultDay(weekendCutoff.minusSeconds(1), "1").equals(saturday)
+                            && weekend.defaultDay(weekendCutoff, "1").equals(nextMonday),
+                    "Show Saturday lessons until two hours after the last one");
+            require(weekend.defaultDay(saturdayLesson.starts(), "2").equals(nextMonday)
+                            && weekend.defaultDay(sunday.atStartOfDay(Schedule.ZONE).toInstant(), "1").equals(nextMonday),
+                    "An empty weekend opens Monday");
             require(MainActivity.isNextOccurrence(start, start.minusHours(1)), "Same-day wake");
             require(!MainActivity.isNextOccurrence(start.plusDays(2), start.minusHours(1)), "Future-date wake");
             require(!MainActivity.isNextOccurrence(start, start.plusMinutes(1)), "Elapsed wake");
@@ -183,8 +199,12 @@ public final class ScheduleSmoke extends Instrumentation {
                         case NEXT -> lesson.title();
                         case PROGRESS -> activeLesson.title();
                         case WEEK, DAY, TODAY, TOMORROW -> {
-                            var date = kind == Widgets.Kind.TOMORROW ? Schedule.today().plusDays(1)
-                                    : schedule.defaultDay(renderedAt, store.subgroup());
+                            var today = renderedAt.atZone(Schedule.ZONE).toLocalDate();
+                            var date = switch (kind) {
+                                case TOMORROW -> Schedule.nextScheduleDay(today);
+                                case TODAY -> today;
+                                default -> widgetSchedule.defaultDay(renderedAt, store.subgroup());
+                            };
                             yield date.format(Schedule.DATE) + " · " + schedule.group;
                         }
                     };

@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -68,6 +69,10 @@ final class Schedule {
 
     static LocalDate today() { return LocalDate.now(ZONE); }
 
+    static LocalDate nextScheduleDay(LocalDate date) {
+        return date.plusDays(date.getDayOfWeek() == DayOfWeek.SATURDAY ? 2 : 1);
+    }
+
     Instant lastEnd(LocalDate day, String subgroup) {
         Instant last = null;
         for (Lesson lesson : day(day, subgroup)) {
@@ -79,7 +84,10 @@ final class Schedule {
     LocalDate defaultDay(Instant now, String subgroup) {
         LocalDate today = now.atZone(ZONE).toLocalDate();
         Instant last = lastEnd(today, subgroup);
-        return last != null && !now.isBefore(last.plusSeconds(7200)) ? today.plusDays(1) : today;
+        if (last == null) {
+            return today.getDayOfWeek().getValue() >= DayOfWeek.SATURDAY.getValue() ? nextScheduleDay(today) : today;
+        }
+        return !now.isBefore(last.plusSeconds(7200)) ? nextScheduleDay(today) : today;
     }
 
     List<Lesson> day(LocalDate date, String subgroup) {
