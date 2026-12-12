@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Top-left finder -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,3h7v7H3V3zM5,5v3h3V5H5zM6,6h1v1H6V6z" />
+    <!-- Top-right finder -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,3h7v7h-7V3zM16,5v3h3V5H16zM17,6h1v1h-1V6z" />
+    <!-- Bottom-left finder -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,14h7v7H3V14zM5,16v3h3v-3H5zM6,17h1v1H6V17z" />
+    <!-- Data modules -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,14h2.5v2.5H14V14zM18.5,14H21v2.5h-2.5V14zM16.5,16.5H19V19h-2.5V16.5zM14,18.5h2.5V21H14V18.5zM18.5,18.5H21V21h-2.5V18.5z" />
+</vector>

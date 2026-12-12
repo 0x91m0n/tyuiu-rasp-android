@@ -10,6 +10,7 @@
         <domain includeSubdomains="false">my.tyuiu.ru</domain>
         <domain includeSubdomains="false">sso.tyuiu.ru</domain>
         <domain includeSubdomains="false">timetable.tyuiu.ru</domain>
+        <domain includeSubdomains="false">journal.tyuiu.ru</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/globalsign_root_r46" />

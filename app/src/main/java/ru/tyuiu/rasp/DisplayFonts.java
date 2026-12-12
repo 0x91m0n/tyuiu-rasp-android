@@ -64,6 +64,17 @@ final class DisplayFonts {
     }
 
     static void time(TextView text, ThemePalette palette) {
+        if (palette == ThemePalette.TERMINAL) {
+            text.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            text.setFontFeatureSettings("'tnum'");
+            return;
+        }
+        if (palette == ThemePalette.BLUEPRINT) {
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            text.setFontFeatureSettings("'tnum'");
+            text.setLetterSpacing(0.03f);
+            return;
+        }
         if (palette != ThemePalette.MONO) return;
         if (displaySize(text)) text.setTypeface(dot(text.getContext()));
         else {
@@ -74,6 +85,14 @@ final class DisplayFonts {
 
     static void heading(TextView text, ThemePalette palette) {
         if (palette == ThemePalette.PAPER) text.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        if (palette == ThemePalette.TERMINAL) {
+            text.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            text.setLetterSpacing(-0.02f);
+        }
+        if (palette == ThemePalette.BLUEPRINT && displaySize(text)) {
+            text.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            text.setLetterSpacing(0.04f);
+        }
         if (palette == ThemePalette.MONO && displaySize(text)) {
             text.setTypeface(dot(text.getContext()));
             text.setText(text.getText().toString().toUpperCase(Schedule.RU));

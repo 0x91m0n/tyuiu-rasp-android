@@ -20,9 +20,11 @@ record WidgetOptions(Widgets.Kind kind, String subgroup, String theme, int opaci
     static final int COUNTDOWN = 1 << 6;
     static final int WEEK_CLASSES = 1 << 7;
     static final int HEADER = 1 << 8;
+    static final int HIDE_QR = 1 << 9;
     private static final int DEFAULT_FIELDS = TIME | GROUP | HEADER;
 
     boolean has(int field) { return (fields & field) != 0; }
+    boolean showQr() { return !has(HIDE_QR); }
 
     String subgroup(Schedule schedule, ScheduleStore store) {
         return FOLLOW_GROUP.equals(subgroup) || (!subgroup.isEmpty() && !schedule.subgroups().contains(subgroup))

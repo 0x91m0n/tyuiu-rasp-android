@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -24,6 +26,14 @@
         </activity>
         <activity android:name=".WeekAlarmSettings" android:exported="false" />
         <activity android:name=".CredentialVaultActivity" android:exported="false" android:launchMode="singleTop" />
+        <activity android:name=".AttendanceQrActivity" android:exported="true" android:launchMode="singleTop">
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="journal.tyuiu.ru" android:pathPrefix="/lesson/confirm/" />
+            </intent-filter>
+        </activity>
         <activity android:name=".WidgetConfigurationActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
@@ -72,5 +82,13 @@
         </receiver>
         <service android:name=".WeekAlarmService" android:directBootAware="true" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".QrTile" android:exported="true"
+            android:icon="@drawable/ic_qr_widget"
+            android:label="@string/qr_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

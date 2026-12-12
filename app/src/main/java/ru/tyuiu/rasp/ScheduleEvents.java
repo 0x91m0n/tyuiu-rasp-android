@@ -71,6 +71,14 @@ public final class ScheduleEvents extends BroadcastReceiver {
         return PendingIntent.getActivity(context, widget, intent, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    static PendingIntent openQr(Context context) {
+        var intent = AttendanceQrActivity.intent(context)
+                .setAction("ru.tyuiu.rasp.OPEN_QR")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, 42, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     static PendingIntent moveWidgetDay(Context context, int widget, int delta) {
         String action = delta < 0 ? WIDGET_PREVIOUS : delta > 0 ? WIDGET_NEXT : WIDGET_RESET;
         var intent = new Intent(context, ScheduleEvents.class).setAction(action)

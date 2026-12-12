@@ -253,7 +253,7 @@ public final class CredentialVaultActivity extends Activity {
     }
 
     private void confirmDelete() {
-        new AlertDialog.Builder(this).setTitle("Удалить запись?")
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("Удалить запись?")
                 .setMessage("Логин и пароль будут удалены с этого устройства.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, which) -> authenticate("Подтвердить удаление", null, unused -> {
@@ -263,7 +263,7 @@ public final class CredentialVaultActivity extends Activity {
                     } catch (Exception failure) {
                         locked("Не удалось удалить запись");
                     }
-                }, null)).show();
+                }, null)), palette);
     }
 
     private void clearEditor() {
@@ -430,6 +430,7 @@ public final class CredentialVaultActivity extends Activity {
         var panel = page();
         gradeStatus = text("", 13, palette.muted);
         add(panel, gradeStatus, 0);
+        addGradeSummary(panel, snapshot);
         boolean hasGrades = false;
         for (var book : snapshot.books()) {
             if (book.semesters().isEmpty()) continue;
@@ -444,6 +445,46 @@ public final class CredentialVaultActivity extends Activity {
             }
         }
         if (!hasGrades) add(panel, text("В зачётке пока нет записей.", 15, palette.muted), 12);
+    }
+
+    private void addGradeSummary(LinearLayout panel, RecordBookAccess.Snapshot snapshot) {
+        TiuRecordBook.Book primaryBook = snapshot.books().stream()
+                .filter(b -> !b.semesters().isEmpty()).findFirst().orElse(null);
+        if (primaryBook == null) return;
+        int total = 0;
+        int passed = 0;
+        int scored = 0;
+        double sumPoints = 0;
+        for (var semester : primaryBook.semesters()) {
+            for (var g : semester.grades()) {
+                total++;
+                String markLower = g.mark().toLowerCase(java.util.Locale.forLanguageTag("ru"));
+                if (!markLower.isBlank() && !markLower.contains("незач") && !markLower.contains("неудов") && !markLower.contains("неяв")) {
+                    passed++;
+                }
+                if (!g.points().isBlank()) {
+                    try {
+                        double p = Double.parseDouble(g.points().replace(',', '.'));
+                        if (p > 0) {
+                            sumPoints += p;
+                            scored++;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        if (total == 0) return;
+        var summary = new LinearLayout(this);
+        summary.setBackground(shape(palette.background, 14));
+        summary.setPadding(dp(12), dp(10), dp(12), dp(10));
+        var parts = new StringJoiner(" · ");
+        parts.add("Предметов: " + total);
+        if (passed > 0) parts.add("Сдано: " + passed);
+        if (scored > 0) parts.add(String.format(java.util.Locale.forLanguageTag("ru"), "Средний балл: %.1f", sumPoints / scored));
+        var label = text(parts.toString(), 13, palette.accent);
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        summary.addView(label);
+        add(panel, summary, 10);
     }
 
     private TextView gradeHeading(String label, int size, int color) {

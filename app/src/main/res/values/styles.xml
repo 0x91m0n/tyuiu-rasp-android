@@ -13,7 +13,25 @@
     <string name="widget_reset_day">%1$s. Вернуться к автоматической дате</string>
     <string name="widget_previous_arrow">‹</string>
     <string name="widget_next_arrow">›</string>
+    <string name="widget_qr_scan">Отметка по QR</string>
     <string name="class_remaining">СЕЙЧАС ИДЁТ  ·  %1$d мин до конца</string>
+    <string name="qr_result_heading">%1$s · %2$s</string>
+    <string name="qr_not_tiu">Это не QR-код посещаемости ТИУ</string>
+    <string name="qr_tile_label">QR ТИУ</string>
+    <style name="RoundedDialogDark" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface_dark</item>
+        <item name="android:colorAccent">#CEF782</item>
+    </style>
+    <style name="RoundedDialogLight" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface_light</item>
+        <item name="android:colorAccent">#315D37</item>
+    </style>
+    <style name="RoundedPopupDark" parent="android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_surface_dark</item>
+    </style>
+    <style name="RoundedPopupLight" parent="android:style/Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_surface_light</item>
+    </style>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
@@ -21,10 +39,16 @@
         <item name="android:statusBarColor">#131B17</item>
         <item name="android:navigationBarColor">#131B17</item>
         <item name="android:colorAccent">#C7F478</item>
+        <item name="android:alertDialogTheme">@style/RoundedDialogDark</item>
+        <item name="android:dialogTheme">@style/RoundedDialogDark</item>
+        <item name="android:popupMenuStyle">@style/RoundedPopupDark</item>
     </style>
     <style name="AppThemeLight" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#EFF3EE</item>
         <item name="android:colorAccent">#315D37</item>
+        <item name="android:alertDialogTheme">@style/RoundedDialogLight</item>
+        <item name="android:dialogTheme">@style/RoundedDialogLight</item>
+        <item name="android:popupMenuStyle">@style/RoundedPopupLight</item>
     </style>
 </resources>

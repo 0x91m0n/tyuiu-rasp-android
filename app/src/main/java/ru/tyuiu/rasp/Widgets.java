@@ -167,7 +167,12 @@ final class Widgets {
         view.setTextColor(R.id.widget_label, palette.accent);
         view.setTextColor(R.id.widget_title, palette.text);
         view.setTextColor(R.id.widget_countdown, palette.accent);
-        view.setViewVisibility(R.id.widget_label, options.has(WidgetOptions.HEADER) ? View.VISIBLE : View.GONE);
+        boolean showHeader = options.has(WidgetOptions.HEADER);
+        boolean showQr = options.showQr();
+        view.setViewVisibility(R.id.widget_top_row, showHeader || showQr ? View.VISIBLE : View.GONE);
+        view.setViewVisibility(R.id.widget_label, showHeader ? View.VISIBLE : View.INVISIBLE);
+        view.setViewVisibility(R.id.widget_qr, showQr ? View.VISIBLE : View.GONE);
+        view.setColorStateList(R.id.widget_qr, "setImageTintList", ColorStateList.valueOf(palette.accent));
         view.setViewVisibility(R.id.widget_progress, View.GONE);
         view.setViewVisibility(R.id.widget_countdown, View.GONE);
         view.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime(), null, false);
@@ -246,6 +251,7 @@ final class Widgets {
             var open = ScheduleEvents.openWidget(context, id, kind == Kind.WEEK ? "week" : "", target, subgroup);
             view.setOnClickPendingIntent(R.id.widget_root, open);
             view.setOnClickPendingIntent(R.id.widget_title, selected == null ? open : ScheduleEvents.moveWidgetDay(context, id, 0));
+            if (showQr) view.setOnClickPendingIntent(R.id.widget_qr, ScheduleEvents.openQr(context));
             if (navigation) {
                 view.setOnClickPendingIntent(R.id.widget_day_previous, ScheduleEvents.moveWidgetDay(context, id, -1));
                 view.setOnClickPendingIntent(R.id.widget_day_next, ScheduleEvents.moveWidgetDay(context, id, 1));

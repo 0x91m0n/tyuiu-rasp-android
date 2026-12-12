@@ -1,13 +1,14 @@
 package ru.tyuiu.rasp;
 
 import android.app.Activity;
-import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputFilter;
@@ -15,10 +16,8 @@ import android.text.TextWatcher;
 import android.util.SizeF;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
+import android.view.WindowInsetsController;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -26,7 +25,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.time.Instant;
@@ -43,8 +41,8 @@ public final class WidgetConfigurationActivity extends Activity {
     private SizeF previewSize;
     private List<String> subgroups;
     private final List<String> themes = new ArrayList<>();
-    private Spinner mode, subgroup, theme, textSize;
-    private CheckBox compact;
+    private int modeIndex, subgroupIndex, themeIndex, textSizeIndex;
+    private CheckBox compact, qrButton;
     private EditText title;
     private SeekBar opacity;
     private TextView opacityTitle;
@@ -86,39 +84,47 @@ public final class WidgetConfigurationActivity extends Activity {
         form.setPadding(dp(20), dp(17), dp(20), dp(24));
         scroll.addView(form);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
         var actions = new LinearLayout(this);
         actions.setGravity(Gravity.END);
-        actions.setPadding(dp(14), dp(5), dp(14), dp(8));
-        var cancel = new Button(this);
-        cancel.setText("Отмена");
-        cancel.setOnClickListener(view -> finish());
-        var save = new Button(this);
-        save.setText("Сохранить");
-        save.setBackgroundTintList(ColorStateList.valueOf(palette.accent));
-        save.setTextColor(palette.onAccent);
-        save.setOnClickListener(view -> {
+        actions.setPadding(dp(20), dp(8), dp(20), dp(12));
+        var cancel = actionButton("Отмена", false, this::finish);
+        var save = actionButton("Сохранить", true, () -> {
             if (Widgets.providerFor(this, id) == null) { finish(); return; }
             WidgetOptions.save(this, id, options());
             ScheduleEvents.run(this, false);
             setResult(RESULT_OK, result);
             finish();
         });
-        actions.addView(cancel);
-        actions.addView(save);
+        actions.addView(cancel, new LinearLayout.LayoutParams(0, -2, 1));
+        var saveParams = new LinearLayout.LayoutParams(0, -2, 1);
+        saveParams.setMarginStart(dp(10));
+        actions.addView(save, saveParams);
         root.addView(actions);
         setContentView(root);
-        add(label("Настройка виджета", 27, true), 0);
+
+        var bars = getWindow().getInsetsController();
+        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        if (bars != null) bars.setSystemBarsAppearance(palette.light() ? mask : 0, mask);
+
+        var heading = label("Настройка виджета", 27, true);
+        DisplayFonts.heading(heading, palette);
+        add(heading, 0);
         add(label("Предпросмотр", 14, true), 14);
         preview = new AppWidgetHostView(this);
-        preview.setBackground(shape(palette.control));
+        preview.setBackground(shape(palette.control, 19));
         var frame = new LinearLayout.LayoutParams(dp(previewSize.getWidth()), dp(previewSize.getHeight()));
         frame.gravity = Gravity.CENTER_HORIZONTAL;
+        frame.topMargin = dp(8);
         preview.setLayoutParams(frame);
         form.addView(preview);
 
         section("Расписание");
         var names = java.util.Arrays.stream(Widgets.Kind.values()).map(kind -> getString(kind.title)).collect(Collectors.toList());
-        mode = picker("Формат", names, initial.kind().ordinal());
+        modeIndex = initial.kind().ordinal();
+        picker("Формат", names, () -> modeIndex, idx -> { modeIndex = idx; refresh(); });
+
         var groupNames = new ArrayList<>(List.of("Как в приложении", "Вся группа"));
         subgroups = new ArrayList<>(List.of(WidgetOptions.FOLLOW_GROUP, ""));
         for (String group : store.read().subgroups()) {
@@ -129,30 +135,45 @@ public final class WidgetConfigurationActivity extends Activity {
             subgroups.add(initial.subgroup());
             groupNames.add("Подгруппа " + initial.subgroup() + " · сохранена");
         }
-        subgroup = picker("Подгруппа", groupNames, subgroups.indexOf(initial.subgroup()));
+        subgroupIndex = Math.max(0, subgroups.indexOf(initial.subgroup()));
+        picker("Подгруппа", groupNames, () -> subgroupIndex, idx -> { subgroupIndex = idx; refresh(); });
 
         section("Оформление");
         themes.add(WidgetOptions.FOLLOW_THEME);
         themes.addAll(java.util.Arrays.asList(ThemePalette.KEYS));
         var themeNames = new ArrayList<>(List.of("Как в приложении"));
         themeNames.addAll(java.util.Arrays.asList(ThemePalette.LABELS));
-        theme = picker("Тема виджета", themeNames, Math.max(0, themes.indexOf(initial.theme())));
-        textSize = picker("Размер текста", List.of("Мелкий", "Обычный", "Крупный"), initial.textSize() + 1);
-        opacityTitle = label("", 15, false);
-        add(opacityTitle, 9);
+        themeIndex = Math.max(0, themes.indexOf(initial.theme()));
+        picker("Тема виджета", themeNames, () -> themeIndex, idx -> { themeIndex = idx; refresh(); });
+
+        var sizeNames = List.of("Мелкий", "Обычный", "Крупный");
+        textSizeIndex = Math.max(0, Math.min(2, initial.textSize() + 1));
+        picker("Размер текста", sizeNames, () -> textSizeIndex, idx -> { textSizeIndex = idx; refresh(); });
+
+        opacityTitle = label("", 14, false);
+        add(opacityTitle, 14);
         opacity = new SeekBar(this);
         opacity.setContentDescription("Непрозрачность фона");
         opacity.setMax(100);
         opacity.setProgress(initial.opacity());
-        add(opacity, 0);
+        opacity.setProgressTintList(ColorStateList.valueOf(palette.accent));
+        opacity.setThumbTintList(ColorStateList.valueOf(palette.accent));
+        opacity.setProgressBackgroundTintList(ColorStateList.valueOf(palette.control));
+        add(opacity, 4);
+
         compact = checkbox("Компактные отступы", initial.compact());
         title = new EditText(this);
         title.setSingleLine(true);
         title.setHint("Свой заголовок");
+        title.setHintTextColor(palette.muted);
+        title.setTextColor(palette.text);
         title.setContentDescription("Свой заголовок");
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
         title.setText(initial.title());
-        add(title, 4);
+        title.setBackground(shape(palette.card, 14));
+        title.setPadding(dp(14), dp(10), dp(14), dp(10));
+        title.setMinimumHeight(dp(48));
+        add(title, 8);
 
         section("Показывать");
         field(initial, WidgetOptions.HEADER, "Заголовок");
@@ -164,21 +185,23 @@ public final class WidgetConfigurationActivity extends Activity {
         field(initial, WidgetOptions.GAPS, "Окна между парами");
         field(initial, WidgetOptions.COUNTDOWN, "Таймер до начала или конца");
         field(initial, WidgetOptions.WEEK_CLASSES, "Список пар в недельном обзоре");
+        qrButton = checkbox("Кнопка QR-сканера в углу", initial.showQr());
         connect();
         refresh();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        if (mode != null) state.putString("draft", options().encode());
+        if (title != null) state.putString("draft", options().encode());
     }
 
     private WidgetOptions options() {
         int fields = 0;
         for (var pair : checks.entrySet()) if (pair.getValue().isChecked()) fields |= pair.getKey();
-        return new WidgetOptions(Widgets.Kind.values()[mode.getSelectedItemPosition()],
-                subgroups.get(subgroup.getSelectedItemPosition()), themes.get(theme.getSelectedItemPosition()),
-                opacity.getProgress(), textSize.getSelectedItemPosition() - 1,
+        if (qrButton != null && !qrButton.isChecked()) fields |= WidgetOptions.HIDE_QR;
+        return new WidgetOptions(Widgets.Kind.values()[modeIndex],
+                subgroups.get(subgroupIndex), themes.get(themeIndex),
+                opacity.getProgress(), textSizeIndex - 1,
                 compact.isChecked(), fields, title.getText().toString().trim());
     }
 
@@ -205,12 +228,8 @@ public final class WidgetConfigurationActivity extends Activity {
     private void visibility(int field, boolean show) { checks.get(field).setVisibility(show ? View.VISIBLE : View.GONE); }
 
     private void connect() {
-        var changes = new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { refresh(); }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        };
-        for (Spinner picker : List.of(mode, subgroup, theme, textSize)) picker.setOnItemSelectedListener(changes);
         compact.setOnCheckedChangeListener((button, checked) -> refresh());
+        qrButton.setOnCheckedChangeListener((button, checked) -> refresh());
         for (var check : checks.values()) check.setOnCheckedChangeListener((button, checked) -> refresh());
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int percent, boolean fromUser) { refresh(); }
@@ -224,23 +243,38 @@ public final class WidgetConfigurationActivity extends Activity {
         });
     }
 
-    private Spinner picker(String name, List<String> values, int selected) {
-        add(label(name, 14, false), 10);
-        var input = new Spinner(this, Spinner.MODE_DROPDOWN);
-        input.setContentDescription(name);
-        var adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, values) {
-            @Override public View getView(int position, View reused, ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, reused, parent);
-                view.setTextColor(palette.text);
-                return view;
-            }
-        };
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        input.setAdapter(adapter);
-        input.setSelection(selected);
-        input.setMinimumHeight(dp(46));
-        add(input, 2);
-        return input;
+    private void picker(String name, List<String> values, java.util.function.IntSupplier current,
+                        java.util.function.IntConsumer onChange) {
+        add(label(name, 13, false), 10);
+        var row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(48));
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        var bg = shape(palette.card, 14);
+        bg.setStroke(dp(1), palette.control);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x287f7f7f), bg, null));
+
+        var valueText = new TextView(this);
+        valueText.setText(values.get(current.getAsInt()));
+        valueText.setTextColor(palette.text);
+        valueText.setTextSize(15);
+        valueText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        row.addView(valueText, new LinearLayout.LayoutParams(0, -2, 1));
+
+        var chevron = new TextView(this);
+        chevron.setText("▾");
+        chevron.setTextColor(palette.muted);
+        chevron.setTextSize(16);
+        row.addView(chevron);
+
+        row.setContentDescription(name + ": " + values.get(current.getAsInt()));
+        row.setOnClickListener(v -> AppDialogs.pick(this, palette, name, values, current.getAsInt(), index -> {
+            valueText.setText(values.get(index));
+            row.setContentDescription(name + ": " + values.get(index));
+            onChange.accept(index);
+        }));
+        add(row, 4);
     }
 
     private void field(WidgetOptions options, int flag, String name) {
@@ -252,10 +286,23 @@ public final class WidgetConfigurationActivity extends Activity {
         check.setText(name);
         check.setTextColor(palette.text);
         check.setTextSize(15);
+        check.setButtonTintList(ColorStateList.valueOf(palette.accent));
         check.setChecked(checked);
         check.setMinimumHeight(dp(44));
         add(check, 0);
         return check;
+    }
+
+    private Button actionButton(String text, boolean primary, Runnable run) {
+        var button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextColor(primary ? palette.onAccent : palette.text);
+        button.setMinHeight(dp(48));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x307f7f7f),
+                shape(primary ? palette.accent : palette.control, 14), null));
+        button.setOnClickListener(v -> run.run());
+        return button;
     }
 
     private LinearLayout column() {
@@ -270,13 +317,13 @@ public final class WidgetConfigurationActivity extends Activity {
         result.setTextColor(heading ? palette.text : palette.muted);
         result.setTextSize(size);
         if (heading) {
-            result.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            result.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             result.setAccessibilityHeading(true);
         }
         return result;
     }
 
-    private void section(String name) { add(label(name, 20, true), 21); }
+    private void section(String name) { add(label(name, 20, true), 20); }
 
     private void add(View item, int margin) {
         var size = new LinearLayout.LayoutParams(-1, -2);
@@ -284,10 +331,10 @@ public final class WidgetConfigurationActivity extends Activity {
         form.addView(item, size);
     }
 
-    private GradientDrawable shape(int color) {
+    private GradientDrawable shape(int color, int radius) {
         var style = new GradientDrawable();
         style.setColor(color);
-        style.setCornerRadius(dp(19));
+        style.setCornerRadius(dp(radius));
         return style;
     }
 

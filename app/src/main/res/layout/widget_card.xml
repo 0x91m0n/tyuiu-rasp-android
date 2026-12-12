@@ -1,10 +1,18 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:padding="16dp" android:orientation="vertical" android:background="@drawable/widget_background">
-    <TextView android:id="@+id/widget_label" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:text="@string/widget_next"
-        android:textSize="12sp" android:textStyle="bold" android:textColor="#CEF782"
-        android:letterSpacing=".04" android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:id="@+id/widget_top_row" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center_vertical"
+        android:baselineAligned="false">
+        <TextView android:id="@+id/widget_label" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:text="@string/widget_next"
+            android:textSize="12sp" android:textStyle="bold" android:textColor="#CEF782"
+            android:letterSpacing=".04" android:maxLines="1" android:ellipsize="end" />
+        <ImageView android:id="@+id/widget_qr" android:layout_width="24dp" android:layout_height="22dp"
+            android:layout_marginStart="6dp" android:padding="2dp" android:scaleType="fitCenter"
+            android:src="@drawable/ic_qr_widget" android:contentDescription="@string/widget_qr_scan"
+            android:background="?android:attr/selectableItemBackground" />
+    </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="4dp" android:gravity="center_vertical" android:baselineAligned="false">
         <TextView android:id="@+id/widget_day_previous" android:layout_width="38dp" android:layout_height="36dp"

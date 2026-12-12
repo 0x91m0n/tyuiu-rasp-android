@@ -17,6 +17,7 @@ final class ScheduleStore {
     private static final Object LOCK = new Object();
     final SharedPreferences prefs;
     private String lastData = "";
+    private String lastElectives = "";
     private Schedule lastSchedule = Schedule.EMPTY;
 
     ScheduleStore(Context context) {
@@ -25,13 +26,16 @@ final class ScheduleStore {
 
     synchronized Schedule read() {
         String stored = prefs.getString("data", "");
-        if (stored.equals(lastData)) return lastSchedule;
+        String electivesRaw = prefs.getString(Electives.PREF_KEY, "[]");
+        if (stored.equals(lastData) && electivesRaw.equals(lastElectives)) return lastSchedule;
         try {
-            lastSchedule = stored.isEmpty() ? Schedule.EMPTY : Schedule.parse(stored);
+            Schedule base = stored.isEmpty() ? Schedule.EMPTY : Schedule.parse(stored);
+            lastSchedule = Electives.merge(base, Electives.parse(electivesRaw), Schedule.today());
         } catch (Exception invalid) {
             lastSchedule = Schedule.EMPTY;
         }
         lastData = stored;
+        lastElectives = electivesRaw;
         return lastSchedule;
     }
 
@@ -45,6 +49,7 @@ final class ScheduleStore {
     String theme() { return prefs.getString("theme", "auto"); }
     int lead() { return prefs.getInt("lead", 20); }
     int wakeLead() { return prefs.getInt("wakeLead", 90); }
+    List<Electives.Item> electives() { return Electives.load(prefs); }
 
     void select(Schedule schedule, String feed) throws IOException {
         select(new SavedGroup(feed, schedule, System.currentTimeMillis()));

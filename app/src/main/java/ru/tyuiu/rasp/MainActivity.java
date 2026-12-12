@@ -20,7 +20,9 @@ import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsetsController;
 import android.view.WindowInsets;
@@ -77,6 +79,8 @@ public final class MainActivity extends Activity {
     private boolean foreground;
     private boolean glyphTesting;
     private String glyphStatus = "";
+    private GestureDetector swipeDetector;
+    private boolean swipeLockedHorizontal;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -98,6 +102,19 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setDecorFitsSystemWindows(false);
         glyph = new GlyphProgress(this);
+        swipeDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+                if (e1 == null || e2 == null || !settingsPage.isEmpty() || swipeLockedHorizontal) return false;
+                float dx = e2.getX() - e1.getX();
+                float dy = e2.getY() - e1.getY();
+                if (Math.abs(dx) < dp(64) || Math.abs(dx) < Math.abs(dy) * 1.6f || Math.abs(velocityX) < 350f) {
+                    return false;
+                }
+                if (currentSchedule().group.isEmpty()) return false;
+                moveDay(dx < 0 ? 1 : -1);
+                return true;
+            }
+        });
         otherGroup = (ScheduleStore.SavedGroup) getLastNonConfigurationInstance();
         date = state == null ? Schedule.today() : LocalDate.parse(state.getString("date", Schedule.today().toString()));
         if (state == null) applyEntry(getIntent());
@@ -244,19 +261,19 @@ public final class MainActivity extends Activity {
         }
         add(page, groupRow, 12);
         addFavorites(visible.feed());
-        var gradesPanel = column();
-        gradesPanel.setBackground(shape(palette.card, 18));
-        setting(gradesPanel, "Зачётка", "", () -> startActivity(CredentialVaultActivity.recordBookIntent(this)));
-        add(page, gradesPanel, 10);
-        var shortcutsPanel = row();
-        shortcutsPanel.setBaselineAligned(false);
-        shortcutsPanel.addView(button("Важные ссылки", false, () -> openFromSchedule("links")),
+        var quickActions = row();
+        quickActions.setBaselineAligned(false);
+        quickActions.addView(button("Зачётка", false, () ->
+                startActivity(CredentialVaultActivity.recordBookIntent(this))),
                 new LinearLayout.LayoutParams(0, -1, 1));
-        var vaultWidth = new LinearLayout.LayoutParams(0, -1, 1);
-        vaultWidth.setMarginStart(dp(8));
-        shortcutsPanel.addView(button("Логин и пароль", false, () ->
-                startActivity(new Intent(this, CredentialVaultActivity.class))), vaultWidth);
-        add(page, shortcutsPanel, 8);
+        var qrParams = new LinearLayout.LayoutParams(0, -1, 1);
+        qrParams.setMarginStart(dp(8));
+        quickActions.addView(button("QR-код", true, () ->
+                startActivity(AttendanceQrActivity.intent(this))), qrParams);
+        var linksParams = new LinearLayout.LayoutParams(0, -1, 1);
+        linksParams.setMarginStart(dp(8));
+        quickActions.addView(button("Ссылки", false, () -> openFromSchedule("links")), linksParams);
+        add(page, quickActions, 10);
         if (otherGroup != null) {
             var useGroup = button("Сделать моей группой", false, () -> useAsPersonal(visible));
             add(page, useGroup, 8);
@@ -358,7 +375,14 @@ public final class MainActivity extends Activity {
         }
         if (!schedule.demo && visible.updatedAt() > 0) {
             String updated = Instant.ofEpochMilli(visible.updatedAt()).atZone(ZoneId.systemDefault()).format(UPDATED);
-            add(page, label("Обновлено · " + updated, 12, palette.muted, false), 15);
+            var footer = label("Обновлено · " + updated, 12, palette.muted, false);
+            if (!visible.feed().isEmpty()) {
+                footer.setMinHeight(dp(36));
+                footer.setGravity(Gravity.CENTER_VERTICAL);
+                footer.setContentDescription("Обновлено " + updated + ". Нажми, чтобы обновить расписание");
+                footer.setOnClickListener(v -> refresh());
+            }
+            add(page, footer, 15);
         }
         updateProgress(now);
     }
@@ -472,6 +496,30 @@ public final class MainActivity extends Activity {
         render(false);
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+            swipeLockedHorizontal = isInsideHorizontalScroll(getWindow().getDecorView(), event.getRawX(), event.getRawY());
+        }
+        if (swipeDetector != null && swipeDetector.onTouchEvent(event)) return true;
+        return super.dispatchTouchEvent(event);
+    }
+
+    private static boolean isInsideHorizontalScroll(View view, float rawX, float rawY) {
+        if (view == null || view.getVisibility() != View.VISIBLE) return false;
+        int[] loc = new int[2];
+        view.getLocationOnScreen(loc);
+        if (rawX < loc[0] || rawX > loc[0] + view.getWidth() || rawY < loc[1] || rawY > loc[1] + view.getHeight()) {
+            return false;
+        }
+        if (view instanceof HorizontalScrollView) return true;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (isInsideHorizontalScroll(group.getChildAt(i), rawX, rawY)) return true;
+            }
+        }
+        return false;
+    }
+
     private Schedule currentSchedule() { return otherGroup == null ? store.read() : otherGroup.schedule(); }
 
     private ScheduleStore.SavedGroup currentGroup() {
@@ -562,11 +610,11 @@ public final class MainActivity extends Activity {
     private void chooseGroup() {
         String catalog = store.catalog();
         if (catalog.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Выбор группы")
+            AppDialogs.show(new AlertDialog.Builder(this).setTitle("Выбор группы")
                     .setMessage("Для списка групп нужен каталог расписания. Можно подключить HTTPS-каталог или открыть файл своей группы.")
                     .setPositiveButton("Подключить каталог", (dialog, which) -> catalogSettings())
                     .setNeutralButton("Открыть файл", (dialog, which) -> importSchedule())
-                    .setNegativeButton("Закрыть", null).show();
+                    .setNegativeButton("Закрыть", null), palette);
             return;
         }
         if (catalog.equals(cachedCatalog) && android.os.SystemClock.elapsedRealtime() - catalogFetchedAt < 15 * 60_000L) {
@@ -624,6 +672,7 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable content) {}
         });
         dialog.show();
+        AppDialogs.style(dialog, palette);
         filter.run();
     }
 
@@ -651,6 +700,7 @@ public final class MainActivity extends Activity {
             });
         }));
         dialog.show();
+        AppDialogs.style(dialog, palette);
     }
 
     static boolean isNextOccurrence(LocalDateTime wake, LocalDateTime now) {
@@ -745,6 +795,7 @@ public final class MainActivity extends Activity {
             case "themes" -> "Оформление";
             case "glyph" -> "Glyph Interface";
             case "links" -> "Важные ссылки";
+            case "electives" -> "Элективы";
             default -> "Настройки";
         };
         var top = row();
@@ -784,6 +835,7 @@ public final class MainActivity extends Activity {
             }
             case "themes" -> themeGallery();
             case "glyph" -> glyphControls();
+            case "electives" -> electivesPage();
             case "data" -> {
                 var controls = settingsCard();
                 if (busy) add(page, label("Обновляю расписание…", 14, palette.muted, false), 10);
@@ -814,6 +866,13 @@ public final class MainActivity extends Activity {
                     setting(personalize, "Glyph Interface", "Плитка и режимы подсветки", () -> openSettingsPage("glyph"));
                 }
                 var tools = settingsCard();
+                int electiveCount = store.electives().size();
+                setting(tools, "Элективы", electiveCount == 0 ? "Добавить свои пары в расписание" : "Добавлено: " + electiveCount,
+                        () -> openSettingsPage("electives"));
+                setting(tools, "Логин и пароль ТИУ", "Хранилище для зачётки и QR",
+                        () -> startActivity(new Intent(this, CredentialVaultActivity.class)));
+                setting(tools, "Добавить плитку QR в шторку", "Быстрые настройки Android",
+                        () -> QrTile.requestAdd(this));
                 setting(tools, "Уведомления и будильники", "", () -> openSettingsPage("alerts"));
                 setting(tools, "Данные расписания", "", () -> openSettingsPage("data"));
                 setting(tools, "О приложении", "", this::about);
@@ -865,14 +924,14 @@ public final class MainActivity extends Activity {
         choices.add("Вся группа");
         for (String group : available) choices.add("Подгруппа " + group);
         int current = available.indexOf(store.subgroup()) + 1;
-        new AlertDialog.Builder(this).setTitle("Подгруппа")
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("Подгруппа")
                 .setSingleChoiceItems(choices.toArray(new String[0]), current, (dialog, which) -> {
                     store.prefs.edit().putString("subgroup", which == 0 ? "" : available.get(which - 1)).apply();
                     viewedSubgroup = null;
                     ScheduleEvents.run(this, false);
                     render(true);
                     dialog.dismiss();
-                }).setNegativeButton("Закрыть", null).show();
+                }).setNegativeButton("Закрыть", null), palette);
     }
 
     private void reminderSettings() {
@@ -882,7 +941,7 @@ public final class MainActivity extends Activity {
                 : "Напоминания выключены.";
         String[] items = {store.notifications() && ScheduleEvents.notificationsAvailable(this) ? "Выключить" : "Включить",
                 "За " + store.lead() + " мин до начала", timing};
-        new AlertDialog.Builder(this).setTitle(state).setItems(items, (dialog, which) -> {
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle(state).setItems(items, (dialog, which) -> {
             if (which == 0) {
                 if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
@@ -901,7 +960,7 @@ public final class MainActivity extends Activity {
                             Uri.parse("package:" + getPackageName())));
                 } catch (ActivityNotFoundException unavailable) { toast("Настройка недоступна"); }
             }
-        }).setNegativeButton("Закрыть", null).show();
+        }).setNegativeButton("Закрыть", null), palette);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] result) {
@@ -931,6 +990,7 @@ public final class MainActivity extends Activity {
             } catch (NumberFormatException invalid) { input.setError("От 1 до " + max + " мин"); }
         }));
         dialog.show();
+        AppDialogs.style(dialog, palette);
     }
 
     private void clock(Schedule.Lesson first) {
@@ -961,7 +1021,7 @@ public final class MainActivity extends Activity {
                 startClock(alarm);
             });
         }
-        dialog.show();
+        AppDialogs.show(dialog, palette);
     }
 
     private void startClock(Intent intent) {
@@ -970,14 +1030,14 @@ public final class MainActivity extends Activity {
     }
 
     private void about() {
-        new AlertDialog.Builder(this).setTitle("О приложении")
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("О приложении")
                 .setMessage("Пары ТИУ " + BuildConfig.VERSION_NAME + "\n"
                         + "Исходный код доступен по лицензии GNU GPL v3.\n\n"
                         + "Предложения и замечания можно отправить @gnomecore.")
                 .setPositiveButton("Предложить идею", (dialog, choice) -> openLink("https://t.me/gnomecore"))
                 .setNeutralButton("Исходный код", (dialog, choice) ->
                         openLink("https://github.com/0x91m0n/tyuiu-rasp-android"))
-                .setNegativeButton("Закрыть", null).show();
+                .setNegativeButton("Закрыть", null), palette);
     }
 
     private void pinWidget() {
@@ -988,9 +1048,9 @@ public final class MainActivity extends Activity {
         }
         var types = Widgets.Kind.providers();
         String[] titles = types.stream().map(item -> getString(item.title)).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Виджеты ТИУ").setItems(titles,
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("Виджеты ТИУ").setItems(titles,
                 (dialog, choice) -> manager.requestPinAppWidget(new ComponentName(this, types.get(choice).provider), null, null))
-                .setNegativeButton("Закрыть", null).show();
+                .setNegativeButton("Закрыть", null), palette);
     }
 
     private void configureWidgets() {
@@ -1003,9 +1063,9 @@ public final class MainActivity extends Activity {
             var options = WidgetOptions.load(this, entry.id(), entry.kind());
             return options.title().isBlank() ? getString(options.kind().title) : options.title();
         }).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Установленные виджеты").setItems(names, (dialog, which) ->
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("Установленные виджеты").setItems(names, (dialog, which) ->
                 startActivity(WidgetConfigurationActivity.intent(this, installed.get(which).id())))
-                .setNegativeButton("Закрыть", null).show();
+                .setNegativeButton("Закрыть", null), palette);
     }
 
     private void themeGallery() {
@@ -1119,12 +1179,121 @@ public final class MainActivity extends Activity {
     }
 
     private void glyphChoice(String title, String[] labels, int selected, java.util.function.IntConsumer update) {
-        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels, selected, (dialog, index) -> {
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels, selected, (dialog, index) -> {
             update.accept(index);
             dialog.dismiss();
             renderSettings(true);
             updateProgress(Instant.now());
-        }).setNegativeButton("Закрыть", null).show();
+        }).setNegativeButton("Закрыть", null), palette);
+    }
+
+    private void electivesPage() {
+        var items = store.electives();
+        add(page, button("Добавить электив", true, () -> editElective(null)), 14);
+        if (items.isEmpty()) {
+            var empty = box(palette.card);
+            empty.addView(label("Элективов пока нет", 16, palette.text, true));
+            add(empty, label("Добавленные элективы автоматически появятся в расписании, виджетах и напоминаниях.", 14, palette.muted, false), 6);
+            add(page, empty, 12);
+            return;
+        }
+        var list = settingsCard();
+        for (Electives.Item item : items) {
+            var meta = new java.util.StringJoiner(" · ");
+            meta.add(item.dayLabel());
+            meta.add(item.timeLabel());
+            if (item.parity() != Electives.PARITY_ALL) meta.add(item.parityLabel());
+            if (!item.room().isBlank()) meta.add(item.room());
+            setting(list, item.title(), meta.toString(), () -> editElective(item));
+        }
+    }
+
+    private void editElective(Electives.Item existing) {
+        var form = column();
+        pad(form, 20, 8, 20, 4);
+        EditText titleField = edit("Название электива", existing == null ? "" : existing.title());
+        form.addView(titleField);
+
+        int[] dayIdx = {existing == null ? 0 : existing.dayOfWeek() - 1};
+        int[] slotIdx = {existing == null ? 0 : Electives.matchingSlotIndex(existing.startMinute(), existing.endMinute())};
+        int[] parityIdx = {existing == null ? Electives.PARITY_ALL : existing.parity()};
+        var slots = Electives.slotLabels();
+
+        var dayBtn = pickerRow("День", Electives.DAYS[dayIdx[0]], () ->
+                AppDialogs.pick(this, palette, "День недели", java.util.Arrays.asList(Electives.DAYS), dayIdx[0], idx -> {
+                    dayIdx[0] = idx;
+                    ((TextView) ((LinearLayout) form.getChildAt(1)).getChildAt(1)).setText(Electives.DAYS[idx]);
+                }));
+        add(form, dayBtn, 8);
+
+        var slotBtn = pickerRow("Время", slots.get(slotIdx[0]), () ->
+                AppDialogs.pick(this, palette, "Пара", slots, slotIdx[0], idx -> {
+                    slotIdx[0] = idx;
+                    ((TextView) ((LinearLayout) form.getChildAt(2)).getChildAt(1)).setText(slots.get(idx));
+                }));
+        add(form, slotBtn, 8);
+
+        var parityBtn = pickerRow("Неделя", Electives.PARITIES[parityIdx[0]], () ->
+                AppDialogs.pick(this, palette, "Повтор", java.util.Arrays.asList(Electives.PARITIES), parityIdx[0], idx -> {
+                    parityIdx[0] = idx;
+                    ((TextView) ((LinearLayout) form.getChildAt(3)).getChildAt(1)).setText(Electives.PARITIES[idx]);
+                }));
+        add(form, parityBtn, 8);
+
+        EditText roomField = edit("Аудитория (необязательно)", existing == null ? "" : existing.room());
+        add(form, roomField, 8);
+        EditText teacherField = edit("Преподаватель (необязательно)", existing == null ? "" : existing.teacher());
+        add(form, teacherField, 8);
+
+        var builder = new AlertDialog.Builder(this)
+                .setTitle(existing == null ? "Новый электив" : "Редактировать электив")
+                .setView(form)
+                .setPositiveButton("Сохранить", null)
+                .setNegativeButton("Отмена", null);
+        if (existing != null) {
+            builder.setNeutralButton("Удалить", (d, w) -> {
+                Electives.remove(store.prefs, existing.id());
+                ScheduleEvents.run(this, false);
+                renderSettings(true);
+            });
+        }
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(v -> {
+            AppDialogs.style(dialog, palette);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(btn -> {
+                String name = titleField.getText().toString().trim();
+                if (name.isEmpty()) {
+                    titleField.setError("Введи название");
+                    return;
+                }
+                int[] times = Electives.TIU_SLOTS[slotIdx[0]];
+                String id = existing == null ? java.util.UUID.randomUUID().toString() : existing.id();
+                Electives.upsert(store.prefs, new Electives.Item(
+                        id, name, dayIdx[0] + 1, times[0], times[1], parityIdx[0],
+                        roomField.getText().toString().trim(), teacherField.getText().toString().trim()));
+                ScheduleEvents.run(this, false);
+                dialog.dismiss();
+                renderSettings(true);
+            });
+        });
+        dialog.show();
+    }
+
+    private LinearLayout pickerRow(String caption, String value, Runnable onClick) {
+        var line = row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setMinimumHeight(dp(46));
+        pad(line, 12, 8, 12, 8);
+        var bg = shape(palette.background, 12);
+        line.setBackground(new RippleDrawable(ColorStateList.valueOf(0x287f7f7f), bg, null));
+        line.addView(label(caption, 13, palette.muted, false));
+        var val = label(value, 14, palette.text, true);
+        val.setGravity(Gravity.END);
+        var p = new LinearLayout.LayoutParams(0, -2, 1);
+        p.setMarginStart(dp(8));
+        line.addView(val, p);
+        line.setOnClickListener(v -> onClick.run());
+        return line;
     }
 
     private void importSchedule() {
@@ -1172,6 +1341,8 @@ public final class MainActivity extends Activity {
                 () -> TiuServices.openBrowser(this, TiuServices.MY_TIU));
         setting(links, "Эдукон", "Учебные материалы и задания",
                 () -> TiuServices.openBrowser(this, TiuServices.EDUCON));
+        setting(links, "Журнал посещаемости", "Отметка на парах",
+                () -> TiuServices.openBrowser(this, TiuServices.JOURNAL));
         setting(links, "Расписание ТИУ", "", () -> openLink(timetable));
     }
 
@@ -1203,15 +1374,20 @@ public final class MainActivity extends Activity {
         String details = (error instanceof java.io.IOException || error instanceof IllegalArgumentException)
                 ? error.getMessage() : "Проверь формат файла и доступ к расписанию";
         if (details == null || details.contains("://")) details = "Проверь источник и соединение";
-        new AlertDialog.Builder(this).setTitle("Не удалось загрузить расписание")
-                .setMessage(details).setPositiveButton("Закрыть", null).show();
+        AppDialogs.show(new AlertDialog.Builder(this).setTitle("Не удалось загрузить расписание")
+                .setMessage(details).setPositiveButton("Закрыть", null), palette);
     }
 
     private EditText edit(String hint, String value) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(hint);
+        input.setHintTextColor(palette.muted);
+        input.setTextColor(palette.text);
         input.setText(value);
+        input.setBackground(shape(palette.background, 12));
+        pad(input, 12, 10, 12, 10);
+        input.setMinimumHeight(dp(46));
         return input;
     }
 
@@ -1262,7 +1438,8 @@ public final class MainActivity extends Activity {
         label.setTextColor(color);
         if (bold) label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         if (size >= 26) DisplayFonts.heading(label, palette);
-        if (palette == ThemePalette.MONO && value.matches("[0-9]{2}:[0-9]{2}(–[0-9]{2}:[0-9]{2})?")) {
+        if ((palette == ThemePalette.MONO || palette == ThemePalette.TERMINAL || palette == ThemePalette.BLUEPRINT)
+                && value.matches("[0-9]{2}:[0-9]{2}(–[0-9]{2}:[0-9]{2})?")) {
             DisplayFonts.time(label, palette);
         }
         return label;

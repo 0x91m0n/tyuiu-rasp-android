@@ -9,6 +9,7 @@ import android.widget.Toast;
 final class TiuServices {
     static final String MY_TIU = "https://my.tyuiu.ru/";
     static final String EDUCON = "https://educon2.tyuiu.ru/";
+    static final String JOURNAL = TiuAttendance.HOME;
 
     private TiuServices() {}
 
