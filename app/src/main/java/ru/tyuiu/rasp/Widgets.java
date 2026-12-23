@@ -157,9 +157,13 @@ final class Widgets {
                 ? store.theme() : options.theme());
         int background = (options.opacity() * 255 / 100) << 24 | palette.card & 0x00ffffff;
         view.setColorStateList(R.id.widget_root, "setBackgroundTintList", ColorStateList.valueOf(background));
+        boolean winter = palette == ThemePalette.WINTER;
+        view.setViewVisibility(R.id.widget_winter_decor, winter ? View.VISIBLE : View.GONE);
         boolean small = size.getHeight() < 105;
-        int padding = Math.round((options.compact() || small ? 9 : 14) * context.getResources().getDisplayMetrics().density);
-        view.setViewPadding(R.id.widget_root, padding, padding, padding, padding);
+        float density = context.getResources().getDisplayMetrics().density;
+        int padding = Math.round((options.compact() || small ? 9 : 14) * density);
+        int topPadding = winter ? padding + Math.round((small ? 12 : 16) * density) : padding;
+        view.setViewPadding(R.id.widget_content, padding, topPadding, padding, padding);
         int font = options.textSize();
         view.setTextViewTextSize(R.id.widget_label, TypedValue.COMPLEX_UNIT_SP, 11 + font * 2);
         view.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 17 + font * 3);
@@ -286,8 +290,12 @@ final class Widgets {
         }
         if (measure(sample, width) <= height) return;
         int inset = Math.round(5 * metrics.density);
-        sample.setPadding(sample.getPaddingLeft(), inset, sample.getPaddingRight(), inset);
-        widget.setViewPadding(R.id.widget_root, sample.getPaddingLeft(), inset, sample.getPaddingRight(), inset);
+        View content = sample.findViewById(R.id.widget_content);
+        View decor = sample.findViewById(R.id.widget_winter_decor);
+        int topInset = decor != null && decor.getVisibility() == View.VISIBLE
+                ? inset + Math.round(11 * metrics.density) : inset;
+        content.setPadding(content.getPaddingLeft(), topInset, content.getPaddingRight(), inset);
+        widget.setViewPadding(R.id.widget_content, content.getPaddingLeft(), topInset, content.getPaddingRight(), inset);
         if (measure(sample, width) > height) widget.setViewVisibility(R.id.widget_label, View.GONE);
     }
 

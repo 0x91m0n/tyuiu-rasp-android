@@ -22,6 +22,7 @@ final class OfficialTiu {
             "<script\\b[^>]*\\bdata-page\\s*=\\s*[\"']app[\"'][^>]*>(.*?)</script\\s*>",
             Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
     private static final Pattern GROUP_PATH = Pattern.compile("/schedule/group/[0-9]+");
+    private static final Pattern TEACHER_PATH = Pattern.compile("/schedule/teacher/[0-9]+");
 
     private record Slot(LocalTime start, LocalTime end) {}
     private record Template(int weekday, boolean even, Slot slot, String title, String type,
@@ -38,6 +39,14 @@ final class OfficialTiu {
 
     static boolean group(URL url) {
         return isOfficial(url) && url.getQuery() == null && GROUP_PATH.matcher(url.getPath()).matches();
+    }
+
+    static boolean teacher(URL url) {
+        return isOfficial(url) && url.getQuery() == null && TEACHER_PATH.matcher(url.getPath()).matches();
+    }
+
+    static boolean entity(URL url) {
+        return group(url) || teacher(url);
     }
 
     private static boolean isOfficial(URL url) {
@@ -77,13 +86,33 @@ final class OfficialTiu {
         return result;
     }
 
+    static List<Schedule.Group> teachers(String html) throws Exception {
+        JSONArray teachers = props(html, "Welcome").getJSONArray("teachers");
+        var result = new ArrayList<Schedule.Group>();
+        for (int i = 0; i < teachers.length(); i++) {
+            JSONObject item = teachers.getJSONObject(i);
+            String name = Schedule.field(item, "name");
+            URL target = Schedule.https(item.getString("url"));
+            if (name.isBlank() || !teacher(target) || !target.getPath().endsWith("/" + item.getLong("id"))) continue;
+            String department = Schedule.field(item, "department");
+            String institute = Schedule.field(item, "institute");
+            String details = department.isBlank() || institute.isBlank() ? department + institute : department + " · " + institute;
+            result.add(new Schedule.Group(name, target, details));
+        }
+        if (result.isEmpty()) throw new IOException("Сайт ТИУ не вернул список преподавателей");
+        return result;
+    }
+
     static Schedule schedule(String html, URL url, LocalDate today) throws Exception {
         JSONObject props = props(html, "Schedule");
         JSONObject entity = props.getJSONObject("entity");
+        String entityType = props.getString("entityType");
         String name = Schedule.field(entity, "name");
-        if (!"group".equals(props.getString("entityType")) || name.isBlank()
+        boolean isGroup = "group".equals(entityType) && group(url);
+        boolean isTeacher = "teacher".equals(entityType) && teacher(url);
+        if ((!isGroup && !isTeacher) || name.isBlank()
                 || !url.getPath().endsWith("/" + entity.getLong("id"))) {
-            throw new IOException("На сайте ТИУ открылась другая группа");
+            throw new IOException("На сайте ТИУ открылась другая страница");
         }
         var slots = new HashMap<Long, Slot>();
         JSONArray slotData = props.getJSONArray("slots");
@@ -109,7 +138,8 @@ final class OfficialTiu {
             String date = Schedule.field(entry, "date");
             Template lesson = new Template(entry.getInt("dayNumber"), date.isBlank() && entry.getBoolean("isEven"),
                     slot, title,
-                    Schedule.field(entry, "lessonType"), Schedule.field(entry, "room"), Schedule.field(entry, "teacher"),
+                    Schedule.field(entry, "lessonType"), Schedule.field(entry, "room"),
+                    isTeacher ? Schedule.field(entry, "group") : Schedule.field(entry, "teacher"),
                     subgroup > 0 ? Integer.toString(subgroup) : "");
             if (date.isBlank()) {
                 templates.add(lesson);
@@ -142,5 +172,72 @@ final class OfficialTiu {
 
     private static LocalDate monday(LocalDate date) {
         return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    static List<String> splitNames(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        var names = new ArrayList<String>();
+        for (String part : raw.split("[,;]")) {
+            String trimmed = part.trim();
+            if (normKey(trimmed).length() >= 2) names.add(trimmed);
+        }
+        return names;
+    }
+
+    static List<Schedule.Group> matchTeachers(List<Schedule.Group> teachers, String query) {
+        String qKey = normKey(query);
+        if (qKey.length() < 2) return List.of();
+        String[] qTokens = normTokens(query);
+
+        var exact = new ArrayList<Schedule.Group>();
+        var initials = new ArrayList<Schedule.Group>();
+        var partial = new ArrayList<Schedule.Group>();
+
+        for (Schedule.Group candidate : teachers) {
+            String cName = candidate.name();
+            String cKey = normKey(cName);
+            if (cKey.equals(qKey)) {
+                exact.add(candidate);
+                continue;
+            }
+            String[] cTokens = normTokens(cName);
+            if (qTokens.length > 0 && cTokens.length > 0 && qTokens[0].equals(cTokens[0])) {
+                int compare = Math.min(qTokens.length, cTokens.length);
+                boolean allMatch = compare > 1;
+                for (int i = 1; i < compare; i++) {
+                    if (!cTokens[i].startsWith(qTokens[i]) && !qTokens[i].startsWith(cTokens[i])) {
+                        allMatch = false;
+                        break;
+                    }
+                }
+                if (allMatch) {
+                    initials.add(candidate);
+                    continue;
+                }
+                partial.add(candidate);
+            } else if (cKey.contains(qKey)) {
+                partial.add(candidate);
+            }
+        }
+        if (!exact.isEmpty()) return exact;
+        if (!initials.isEmpty()) return initials;
+        return partial;
+    }
+
+    private static String normKey(String value) {
+        if (value == null) return "";
+        return value.toLowerCase(Schedule.RU).replace('ё', 'е').replaceAll("[^\\p{L}\\p{N}]+", "");
+    }
+
+    private static String[] normTokens(String value) {
+        if (value == null) return new String[0];
+        String cleaned = value.toLowerCase(Schedule.RU).replace('ё', 'е').trim();
+        if (cleaned.isEmpty()) return new String[0];
+        var tokens = new ArrayList<String>();
+        for (String part : cleaned.split("[\\s.]+")) {
+            String word = part.replaceAll("[^\\p{L}\\p{N}]+", "");
+            if (!word.isEmpty()) tokens.add(word);
+        }
+        return tokens.toArray(new String[0]);
     }
 }

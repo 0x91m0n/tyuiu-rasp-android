@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="340dp"
+    android:height="36dp"
+    android:viewportWidth="340"
+    android:viewportHeight="36">
+    <!-- Secondary intersecting wire -->
+    <path
+        android:strokeColor="#A6536E9C"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M0,11 Q56,2 113,17 Q170,32 226,17 Q283,2 340,10" />
+    <!-- Primary intersecting wire -->
+    <path
+        android:strokeColor="#536E9C"
+        android:strokeWidth="1.45"
+        android:strokeLineCap="round"
+        android:pathData="M0,5 Q56,23 113,10 Q170,-3 226,10 Q283,23 340,7" />
+
+    <!-- Outer bulb halos -->
+    <path android:fillColor="#38F5D58E" android:pathData="M28,8a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#38DCE8FF" android:pathData="M84,9a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#38FFEBB7" android:pathData="M142,6a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#389CC2FF" android:pathData="M198,9a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#38F5D58E" android:pathData="M256,6a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+    <path android:fillColor="#38FFFFFF" android:pathData="M312,8a8,8 0 1,0 0,16a8,8 0 1,0 0,-16z" />
+
+    <!-- Crisp circular bulbs -->
+    <path android:fillColor="#F5D58E" android:pathData="M28,12.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path android:fillColor="#DCE8FF" android:pathData="M84,13.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path android:fillColor="#FFEBB7" android:pathData="M142,10.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path android:fillColor="#9CC2FF" android:pathData="M198,13.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path android:fillColor="#F5D58E" android:pathData="M256,10.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M312,12.8a3.2,3.2 0 1,0 0,6.4a3.2,3.2 0 1,0 0,-6.4z" />
+
+    <!-- Champagne 4-point sparkles -->
+    <path android:fillColor="#8CF5D58E" android:pathData="M56,22l1.1,2.9l2.9,1.1l-2.9,1.1l-1.1,2.9l-1.1,-2.9l-2.9,-1.1l2.9,-1.1z" />
+    <path android:fillColor="#8CF5D58E" android:pathData="M282,21l1.0,2.5l2.5,1.0l-2.5,1.0l-1.0,2.5l-1.0,-2.5l-2.5,-1.0l2.5,-1.0z" />
+</vector>

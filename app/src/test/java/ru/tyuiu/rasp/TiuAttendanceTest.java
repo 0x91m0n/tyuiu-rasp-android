@@ -137,4 +137,16 @@ public final class TiuAttendanceTest {
         assertEquals("Электив", merged.day(evenThu, "").get(1).type());
         assertTrue(merged.day(oddThu, "").isEmpty());
     }
+
+    @Test public void winterThemeAndCountdownWork() {
+        assertEquals("До Нового года · 20 дней", WinterDecor.countdown(java.time.LocalDate.of(2026, 12, 12)));
+        assertEquals("До Нового года · 1 день", WinterDecor.countdown(java.time.LocalDate.of(2026, 12, 31)));
+        assertEquals("С Новым годом!", WinterDecor.countdown(java.time.LocalDate.of(2027, 1, 1)));
+        assertEquals("", WinterDecor.countdown(java.time.LocalDate.of(2027, 3, 1)));
+        assertEquals("20 дн. до НГ", WinterDecor.shortCountdown(java.time.LocalDate.of(2026, 12, 12)));
+        assertEquals("С Новым годом!", WinterDecor.shortCountdown(java.time.LocalDate.of(2027, 1, 1)));
+        assertEquals("", WinterDecor.shortCountdown(java.time.LocalDate.of(2027, 3, 1)));
+        assertTrue(java.util.Arrays.asList(ThemePalette.KEYS).contains("winter"));
+        assertTrue(java.util.Arrays.asList(ThemePalette.LABELS).contains("Новогодняя"));
+    }
 }

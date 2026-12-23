@@ -14,12 +14,13 @@ enum ThemePalette {
     PLUM(0xff201621, 0xff322237, 0xff46304d, 0xfffff3ff, 0xffdbbfdc, 0xfff1b7dc, 0xff3d1532),
     TERMINAL(0xff070b08, 0xff101813, 0xff1a271f, 0xffebf7ee, 0xff8ea898, 0xff4bf29a, 0xff052112),
     BLUEPRINT(0xff0b1626, 0xff13243b, 0xff1e3452, 0xffeff6ff, 0xff9fb8d6, 0xff69c9ff, 0xff071e33),
-    MATCHA(0xffeef0e5, 0xfffbfbf6, 0xffdce2ce, 0xff1d2618, 0xff5a6950, 0xff3d6b35, 0xfff9fbf4);
+    MATCHA(0xffeef0e5, 0xfffbfbf6, 0xffdce2ce, 0xff1d2618, 0xff5a6950, 0xff3d6b35, 0xfff9fbf4),
+    WINTER(0xff09101e, 0xff111c30, 0xff1b2b47, 0xfff5f7fc, 0xff9fb0ce, 0xfff5d58e, 0xff241b07);
 
     static final String[] KEYS = {"auto", "dark", "light", "indigo", "amber", "mono", "paper", "ocean", "plum",
-            "terminal", "blueprint", "matcha"};
+            "terminal", "blueprint", "matcha", "winter"};
     static final String[] LABELS = {"Как в системе", "Тёмная", "Светлая", "Индиго", "Янтарь", "Монохром",
-            "Бумага", "Океан", "Слива", "Терминал", "Чертёж", "Матча"};
+            "Бумага", "Океан", "Слива", "Терминал", "Чертёж", "Матча", "Новогодняя"};
     final int background, card, control, text, muted, accent, onAccent;
 
     ThemePalette(int background, int card, int control, int text, int muted, int accent, int onAccent) {
@@ -47,6 +48,7 @@ enum ThemePalette {
             case "terminal" -> TERMINAL;
             case "blueprint" -> BLUEPRINT;
             case "matcha" -> MATCHA;
+            case "winter" -> WINTER;
             default -> (context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                     == Configuration.UI_MODE_NIGHT_YES ? DARK : LIGHT;
         };

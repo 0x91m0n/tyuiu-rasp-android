@@ -217,9 +217,19 @@ final class Schedule {
         return result;
     }
 
+    static List<Group> teachers(URL url) throws Exception {
+        if (!OfficialTiu.catalog(url)) {
+            throw new IOException("Расписание преподавателей доступно только в официальном каталоге ТИУ");
+        }
+        String raw = download(url);
+        var result = new ArrayList<>(OfficialTiu.teachers(raw));
+        result.sort(Comparator.comparing(Group::name, String.CASE_INSENSITIVE_ORDER).thenComparing(Group::details));
+        return result;
+    }
+
     static Schedule load(URL url) throws Exception {
         String raw = download(url);
-        return OfficialTiu.group(url) ? OfficialTiu.schedule(raw, url, today()) : parse(raw);
+        return OfficialTiu.entity(url) ? OfficialTiu.schedule(raw, url, today()) : parse(raw);
     }
 
     static URL https(String input) throws IOException {
@@ -235,7 +245,7 @@ final class Schedule {
         request.setConnectTimeout(7000);
         request.setReadTimeout(10000);
         request.setInstanceFollowRedirects(false);
-        request.setRequestProperty("Accept", OfficialTiu.catalog(url) || OfficialTiu.group(url)
+        request.setRequestProperty("Accept", OfficialTiu.catalog(url) || OfficialTiu.entity(url)
                 ? "text/html" : "application/json");
         request.setRequestProperty("User-Agent", "PairsTIU/0.1 (Android)");
         try {

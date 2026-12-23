@@ -28,6 +28,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -71,9 +72,11 @@ public final class MainActivity extends Activity {
     private ProgressBar featuredProgress;
     private String featuredKey = "";
     private List<Schedule.Group> cachedGroups = List.of();
+    private List<Schedule.Group> cachedTeachers = List.of();
     private final java.util.Map<String, Long> previewAttempts = new java.util.HashMap<>();
     private String cachedCatalog = "";
     private long catalogFetchedAt;
+    private long teachersFetchedAt;
     private android.content.SharedPreferences.OnSharedPreferenceChangeListener preferenceListener;
     private boolean busy;
     private boolean foreground;
@@ -235,19 +238,39 @@ public final class MainActivity extends Activity {
         LinearLayout top = row();
         top.setGravity(Gravity.CENTER_VERTICAL);
         var heading = label("Пары ТИУ", 29, palette.text, true);
-        top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        if (palette == ThemePalette.WINTER) {
+            top.setClipChildren(false);
+            top.setClipToPadding(false);
+            pad(top, 0, 10, 0, 0);
+            var titleWrap = new FrameLayout(this);
+            titleWrap.setClipChildren(false);
+            titleWrap.setClipToPadding(false);
+            titleWrap.addView(heading, new FrameLayout.LayoutParams(-2, -2));
+            var hat = new WinterDecor.SantaHatView(this);
+            var hatParams = new FrameLayout.LayoutParams(dp(30), dp(24), Gravity.TOP | Gravity.START);
+            hatParams.topMargin = -dp(13);
+            hatParams.setMarginStart(-dp(6));
+            titleWrap.addView(hat, hatParams);
+            top.addView(titleWrap, new LinearLayout.LayoutParams(0, -2, 1));
+        } else {
+            top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        }
         top.addView(button("Настройки", false, this::settings));
         page.addView(top);
 
         String group = schedule.group;
+        ScheduleStore.SavedGroup visible = currentGroup();
+        boolean viewingTeacher = otherGroup != null && isTeacherFeed(otherGroup.feed());
         String groupLabel = group.isEmpty() ? "Выбрать группу" : group;
-        if (schedule.demo) groupLabel += " · демо";
-        var groupButton = button(groupLabel + "  ▾", false, this::chooseGroup);
-        if (!group.isEmpty()) groupButton.setContentDescription("Выбрать группу. Сейчас " + groupLabel);
+        if (viewingTeacher) groupLabel = "Преподаватель · " + group;
+        else if (schedule.demo) groupLabel += " · демо";
+        var groupButton = button(groupLabel + "  ▾", false, viewingTeacher ? this::chooseTeacher : this::chooseGroup);
+        if (!group.isEmpty()) {
+            groupButton.setContentDescription((viewingTeacher ? "Выбрать преподавателя. Сейчас " : "Выбрать группу. Сейчас ") + groupLabel);
+        }
         var groupRow = row();
         groupRow.addView(groupButton, new LinearLayout.LayoutParams(0, -2, 1));
-        ScheduleStore.SavedGroup visible = currentGroup();
-        if (!visible.feed().isBlank() && !schedule.demo) {
+        if (!viewingTeacher && !visible.feed().isBlank() && !schedule.demo) {
             boolean starred = store.isFavorite(visible.feed());
             var star = button(starred ? "★" : "☆", starred, () -> {
                 store.toggleFavorite(visible);
@@ -275,8 +298,14 @@ public final class MainActivity extends Activity {
         quickActions.addView(button("Ссылки", false, () -> openFromSchedule("links")), linksParams);
         add(page, quickActions, 10);
         if (otherGroup != null) {
-            var useGroup = button("Сделать моей группой", false, () -> useAsPersonal(visible));
-            add(page, useGroup, 8);
+            if (viewingTeacher) {
+                if (!store.read().group.isEmpty()) {
+                    add(page, button("Вернуться к моей группе", false, () -> viewGroup(null)), 8);
+                }
+            } else {
+                var useGroup = button("Сделать моей группой", false, () -> useAsPersonal(visible));
+                add(page, useGroup, 8);
+            }
         }
         if (busy) {
             var progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -297,20 +326,44 @@ public final class MainActivity extends Activity {
         addSubgroupFilter(schedule, subgroup);
         if (next != null) {
             boolean active = !next.starts().isAfter(now);
-            var featured = box(palette.accent);
-            featuredStatus = label(active ? "СЕЙЧАС ИДЁТ" : "БЛИЖАЙШАЯ ПАРА", 13, palette.onAccent, true);
+            boolean winter = palette == ThemePalette.WINTER;
+            var featured = box(winter ? WinterDecor.HERO_BG : palette.accent);
+            if (winter) {
+                var bg = shape(WinterDecor.HERO_BG, 21);
+                bg.setStroke(dp(1), WinterDecor.HERO_STROKE);
+                featured.setBackground(bg);
+            }
+            featuredStatus = label(active ? "СЕЙЧАС ИДЁТ" : "БЛИЖАЙШАЯ ПАРА", 13,
+                    winter ? palette.accent : palette.onAccent, true);
             DisplayFonts.heading(featuredStatus, palette);
-            featured.addView(featuredStatus);
-            add(featured, label(next.title(), 25, palette.onAccent, true), 7);
+            String badge = winter ? WinterDecor.shortCountdown(shownToday) : "";
+            if (!badge.isEmpty()) {
+                var statusRow = row();
+                statusRow.setGravity(Gravity.CENTER_VERTICAL);
+                statusRow.addView(featuredStatus, new LinearLayout.LayoutParams(0, -2, 1));
+                var pill = label("❄ " + badge, 12, palette.accent, true);
+                pill.setBackground(shape(0x18ffffff, 12));
+                pad(pill, 8, 3, 8, 3);
+                statusRow.addView(pill);
+                featured.addView(statusRow);
+            } else {
+                featured.addView(featuredStatus);
+            }
+            add(featured, label(next.title(), 25, winter ? palette.text : palette.onAccent, true), 7);
             String day = next.start().toLocalDate().equals(shownToday) ? "" : next.start().format(Schedule.DATE) + " · ";
             add(featured, label(day + next.time() + (next.room().isBlank() ? "" : "  ·  " + next.room()),
-                    15, palette.onAccent, false), 7);
+                    15, winter ? palette.muted : palette.onAccent, false), 7);
             if (active) {
                 featuredProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-                featuredProgress.setProgressTintList(ColorStateList.valueOf(palette.onAccent));
+                featuredProgress.setProgressTintList(ColorStateList.valueOf(winter ? palette.accent : palette.onAccent));
                 featuredProgress.setContentDescription("Прогресс пары");
                 add(featured, featuredProgress, 7);
             }
+            featured.setOnLongClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                showLessonActions(List.of(next));
+                return true;
+            });
             add(page, featured, 22);
         }
 
@@ -398,9 +451,26 @@ public final class MainActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         page = column();
-        pad(page, 20, 22, 20, 29);
-        scroll.addView(page);
-        outer.addView(scroll);
+        if (palette == ThemePalette.WINTER) {
+            scroll.setClipChildren(false);
+            page.setClipChildren(false);
+            page.setClipToPadding(false);
+            pad(page, 20, 4, 20, 29);
+            var scrollRoot = column();
+            scrollRoot.setClipChildren(false);
+            scrollRoot.setClipToPadding(false);
+            scrollRoot.addView(new WinterDecor.TopGarlandView(this), new LinearLayout.LayoutParams(-1, dp(34)));
+            scrollRoot.addView(page, new LinearLayout.LayoutParams(-1, -2));
+            scroll.addView(scrollRoot);
+            var stage = new FrameLayout(this);
+            stage.addView(new WinterDecor.SnowView(this), new FrameLayout.LayoutParams(-1, -1));
+            stage.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+            outer.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        } else {
+            pad(page, 20, 22, 20, 29);
+            scroll.addView(page);
+            outer.addView(scroll);
+        }
         setContentView(outer);
         if (scrollY != 0) {
             ScrollView current = scroll;
@@ -458,6 +528,11 @@ public final class MainActivity extends Activity {
                 add(slot, label(lesson.title(), 19, palette.text, true), 6);
                 if (!lesson.meta().isBlank()) add(slot, label(lesson.meta(), 14, palette.muted, false), 4);
             }
+            slot.setOnLongClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                showLessonActions(lessonsAtTime);
+                return true;
+            });
             add(page, slot, 10);
             if (previousEnd == null || first.ends().isAfter(previousEnd)) previousEnd = first.ends();
         }
@@ -588,7 +663,7 @@ public final class MainActivity extends Activity {
             });
         } else {
             work(() -> loadGroup(group), snapshot -> {
-                if (store.read().group.isEmpty() || store.read().demo) useAsPersonal(snapshot);
+                if (!isTeacherFeed(group.feed()) && (store.read().group.isEmpty() || store.read().demo)) useAsPersonal(snapshot);
                 else viewGroup(snapshot);
             });
         }
@@ -677,7 +752,167 @@ public final class MainActivity extends Activity {
     }
 
     private static String groupKey(String value) {
-        return value.toLowerCase(Schedule.RU).replaceAll("[\\s\\p{Pd}]+", "");
+        return value.toLowerCase(Schedule.RU).replace('ё', 'е').replaceAll("[\\s\\p{Pd}]+", "");
+    }
+
+    private static boolean isTeacherFeed(String feed) {
+        return feed != null && feed.startsWith(OFFICIAL + "schedule/teacher/");
+    }
+
+    private void withTeachers(java.util.function.Consumer<List<Schedule.Group>> ready) {
+        if (!cachedTeachers.isEmpty() && android.os.SystemClock.elapsedRealtime() - teachersFetchedAt < 15 * 60_000L) {
+            ready.accept(cachedTeachers);
+        } else {
+            work(() -> Schedule.teachers(Schedule.https(OFFICIAL)), teachers -> {
+                cachedTeachers = teachers;
+                teachersFetchedAt = android.os.SystemClock.elapsedRealtime();
+                ready.accept(teachers);
+            });
+        }
+    }
+
+    private void chooseTeacher() {
+        withTeachers(teachers -> teacherList(teachers, ""));
+    }
+
+    private void openTeacherByName(String teacherName) {
+        withTeachers(teachers -> {
+            List<Schedule.Group> matches = OfficialTiu.matchTeachers(teachers, teacherName);
+            if (matches.size() == 1) {
+                Schedule.Group target = matches.get(0);
+                openGroup(new ScheduleStore.Favorite(target.name(), target.url().toString()));
+            } else {
+                String surname = teacherName.trim().split("\\s+")[0];
+                if (matches.isEmpty()) toast("Точного совпадения нет — выбери из списка");
+                teacherList(teachers, surname);
+            }
+        });
+    }
+
+    private void openGroupByName(String groupName) {
+        String catalog = store.catalog();
+        if (catalog.isEmpty()) {
+            chooseGroup();
+            return;
+        }
+        java.util.function.Consumer<List<Schedule.Group>> handle = groups -> {
+            String key = groupKey(groupName);
+            var exact = new java.util.ArrayList<Schedule.Group>();
+            for (Schedule.Group g : groups) {
+                if (groupKey(g.name()).equals(key)) exact.add(g);
+            }
+            if (exact.size() == 1) {
+                Schedule.Group target = exact.get(0);
+                openGroup(new ScheduleStore.Favorite(target.name(), target.url().toString()));
+            } else {
+                groupList(groups);
+            }
+        };
+        if (catalog.equals(cachedCatalog) && !cachedGroups.isEmpty()
+                && android.os.SystemClock.elapsedRealtime() - catalogFetchedAt < 15 * 60_000L) {
+            handle.accept(cachedGroups);
+        } else {
+            work(() -> Schedule.groups(Schedule.https(catalog)), groups -> {
+                cachedCatalog = catalog;
+                cachedGroups = groups;
+                catalogFetchedAt = android.os.SystemClock.elapsedRealtime();
+                handle.accept(groups);
+            });
+        }
+    }
+
+    private void showLessonActions(List<Schedule.Lesson> lessonsAtTime) {
+        if (lessonsAtTime.isEmpty()) return;
+        boolean viewingTeacher = otherGroup != null && isTeacherFeed(otherGroup.feed());
+        var names = new java.util.LinkedHashSet<String>();
+        var titles = new java.util.LinkedHashSet<String>();
+        for (Schedule.Lesson lesson : lessonsAtTime) {
+            titles.add(lesson.title());
+            names.addAll(OfficialTiu.splitNames(lesson.teacher()));
+        }
+        String heading = titles.size() == 1 ? titles.iterator().next() : "Занятие";
+        var nameList = new java.util.ArrayList<>(names);
+        if (!viewingTeacher) {
+            if (nameList.isEmpty()) {
+                AppDialogs.show(new AlertDialog.Builder(this).setTitle(heading)
+                        .setMessage("Для этой пары преподаватель не указан.")
+                        .setPositiveButton("Все преподаватели", (d, w) -> chooseTeacher())
+                        .setNegativeButton("Закрыть", null), palette);
+                return;
+            }
+            String[] items = new String[nameList.size() + 1];
+            for (int i = 0; i < nameList.size(); i++) items[i] = "Расписание · " + nameList.get(i);
+            items[nameList.size()] = "Все преподаватели ТИУ";
+            AppDialogs.show(new AlertDialog.Builder(this).setTitle(heading).setItems(items, (d, which) -> {
+                if (which < nameList.size()) openTeacherByName(nameList.get(which));
+                else chooseTeacher();
+            }).setNegativeButton("Закрыть", null), palette);
+        } else {
+            boolean hasPersonal = !store.read().group.isEmpty();
+            var items = new java.util.ArrayList<String>();
+            for (String g : nameList) items.add("Группа · " + g);
+            if (hasPersonal) items.add("Вернуться к моей группе");
+            items.add("Все преподаватели ТИУ");
+            AppDialogs.show(new AlertDialog.Builder(this).setTitle(heading)
+                    .setItems(items.toArray(new String[0]), (d, which) -> {
+                        if (which < nameList.size()) openGroupByName(nameList.get(which));
+                        else if (hasPersonal && which == nameList.size()) viewGroup(null);
+                        else chooseTeacher();
+                    }).setNegativeButton("Закрыть", null), palette);
+        }
+    }
+
+    private void teacherList(List<Schedule.Group> teachers, String initialQuery) {
+        LinearLayout panel = column();
+        pad(panel, 22, 2, 22, 8);
+        EditText search = edit("ФИО или кафедра", initialQuery);
+        if (!initialQuery.isEmpty()) search.setSelection(initialQuery.length());
+        panel.addView(search);
+        var adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1);
+        var entries = new ListView(this);
+        var filtered = new java.util.ArrayList<Schedule.Group>();
+        entries.setAdapter(adapter);
+        panel.addView(entries, new LinearLayout.LayoutParams(-1,
+                Math.min(dp(360), getResources().getDisplayMetrics().heightPixels / 2)));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Преподаватели ТИУ").setView(panel)
+                .setNegativeButton("Закрыть", null).create();
+        Runnable filter = () -> {
+            filtered.clear();
+            String query = groupKey(search.getText().toString());
+            var names = new java.util.ArrayList<String>();
+            for (Schedule.Group teacher : teachers) {
+                if (!query.isEmpty()
+                        && !groupKey(teacher.name()).contains(query)
+                        && !groupKey(teacher.details()).contains(query)) continue;
+                filtered.add(teacher);
+                String subtitle = teacher.details().isBlank() ? "" : "\n" + teacher.details();
+                names.add(teacher.name() + subtitle);
+                if (names.size() >= 120) break;
+            }
+            adapter.setNotifyOnChange(false);
+            adapter.clear();
+            adapter.addAll(names.isEmpty() ? List.of("Преподаватели не найдены") : names);
+            adapter.notifyDataSetChanged();
+            entries.setSelection(0);
+        };
+        entries.setOnItemClickListener((list, view, position, id) -> {
+            if (filtered.isEmpty()) return;
+            Schedule.Group teacher = filtered.get(position);
+            dialog.dismiss();
+            if (!settingsPage.isEmpty()) {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(settingsBack);
+                settingsPage = "";
+            }
+            openGroup(new ScheduleStore.Favorite(teacher.name(), teacher.url().toString()));
+        });
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { filter.run(); }
+            @Override public void afterTextChanged(Editable content) {}
+        });
+        dialog.show();
+        AppDialogs.style(dialog, palette);
+        filter.run();
     }
 
     private void catalogSettings() {
@@ -844,6 +1079,8 @@ public final class MainActivity extends Activity {
                     setting(controls, "Обновить сейчас", visible.schedule().group, this::refresh);
                     if (visible.feed().startsWith(OFFICIAL + "schedule/group/")) {
                         setting(controls, "Эта группа на сайте ТИУ", visible.schedule().group, () -> openLink(visible.feed()));
+                    } else if (isTeacherFeed(visible.feed())) {
+                        setting(controls, "Этот преподаватель на сайте ТИУ", visible.schedule().group, () -> openLink(visible.feed()));
                     }
                 }
                 setting(controls, "Каталог групп", "", this::catalogSettings);
@@ -869,6 +1106,7 @@ public final class MainActivity extends Activity {
                 int electiveCount = store.electives().size();
                 setting(tools, "Элективы", electiveCount == 0 ? "Добавить свои пары в расписание" : "Добавлено: " + electiveCount,
                         () -> openSettingsPage("electives"));
+                setting(tools, "Расписание преподавателей", "Поиск по ФИО и кафедре", this::chooseTeacher);
                 setting(tools, "Логин и пароль ТИУ", "Хранилище для зачётки и QR",
                         () -> startActivity(new Intent(this, CredentialVaultActivity.class)));
                 setting(tools, "Добавить плитку QR в шторку", "Быстрые настройки Android",
@@ -1335,7 +1573,7 @@ public final class MainActivity extends Activity {
 
     private void importantLinks() {
         String feed = currentGroup().feed();
-        String timetable = feed.startsWith(OFFICIAL + "schedule/group/") ? feed : OFFICIAL;
+        String timetable = (feed.startsWith(OFFICIAL + "schedule/group/") || isTeacherFeed(feed)) ? feed : OFFICIAL;
         var links = settingsCard();
         setting(links, "Мой ТИУ", "Личный кабинет",
                 () -> TiuServices.openBrowser(this, TiuServices.MY_TIU));
