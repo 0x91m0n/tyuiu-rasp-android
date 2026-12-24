@@ -171,4 +171,34 @@ public final class OfficialTiuTeacherTest {
         assertEquals("Иванов Пётр Сергеевич",
                 OfficialTiu.matchTeachers(catalog, "Иванов П.С.").get(0).name());
     }
+
+    @Test
+    public void extractsPersonalTeachersFromScheduleRespectingSubgroupAndOrder() throws Exception {
+        var catalog = List.of(
+                new Schedule.Group("Богданова Марина Владимировна",
+                        new URL("https://timetable.tyuiu.ru/schedule/teacher/10"), "Кафедра 1"),
+                new Schedule.Group("Мальцева Алёна Анатольевна",
+                        new URL("https://timetable.tyuiu.ru/schedule/teacher/12"), "Кафедра 3"),
+                new Schedule.Group("Чужой Преподаватель Иванович",
+                        new URL("https://timetable.tyuiu.ru/schedule/teacher/99"), "Кафедра 9")
+        );
+        LocalDate d = LocalDate.of(2026, 12, 22);
+        Schedule schedule = new Schedule("СМКб-26-1", "Сайт ТИУ", List.of(
+                new Schedule.Lesson(d.atTime(8, 0), d.atTime(9, 35), "Физика", "Лекция", "101", "Богданова М.В.", ""),
+                new Schedule.Lesson(d.atTime(9, 45), d.atTime(11, 20), "Оптика", "Практика", "102", "Богданова М.В.", ""),
+                new Schedule.Lesson(d.atTime(11, 30), d.atTime(13, 5), "Химия", "Лабораторная", "201", "Мальцева Алена Анатольевна", "2"),
+                new Schedule.Lesson(d.atTime(13, 45), d.atTime(15, 20), "Без имени", "Лекция", "301", "—", "")
+        ), false);
+
+        var sub1 = OfficialTiu.personalTeachers(schedule, "1", catalog);
+        assertEquals(1, sub1.size());
+        assertEquals("Богданова Марина Владимировна", sub1.get(0).teacher().name());
+        assertEquals("Физика, Оптика", sub1.get(0).subjects());
+
+        var all = OfficialTiu.personalTeachers(schedule, "", catalog);
+        assertEquals(2, all.size());
+        assertEquals("Богданова Марина Владимировна", all.get(0).teacher().name());
+        assertEquals("Мальцева Алёна Анатольевна", all.get(1).teacher().name());
+        assertEquals("Химия", all.get(1).subjects());
+    }
 }

@@ -863,11 +863,18 @@ public final class MainActivity extends Activity {
     }
 
     private void teacherList(List<Schedule.Group> teachers, String initialQuery) {
+        List<OfficialTiu.PersonalTeacher> mine = OfficialTiu.personalTeachers(store.read(), store.subgroup(), teachers);
+        var myUrls = new java.util.HashSet<String>();
+        for (OfficialTiu.PersonalTeacher item : mine) myUrls.add(item.teacher().url().toString());
+
         LinearLayout panel = column();
         pad(panel, 22, 2, 22, 8);
         EditText search = edit("ФИО или кафедра", initialQuery);
         if (!initialQuery.isEmpty()) search.setSelection(initialQuery.length());
         panel.addView(search);
+        TextView hint = label("", 13, palette.muted, false);
+        pad(hint, 4, 8, 4, 4);
+        panel.addView(hint);
         var adapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1);
         var entries = new ListView(this);
         var filtered = new java.util.ArrayList<Schedule.Group>();
@@ -880,14 +887,46 @@ public final class MainActivity extends Activity {
             filtered.clear();
             String query = groupKey(search.getText().toString());
             var names = new java.util.ArrayList<String>();
-            for (Schedule.Group teacher : teachers) {
-                if (!query.isEmpty()
-                        && !groupKey(teacher.name()).contains(query)
-                        && !groupKey(teacher.details()).contains(query)) continue;
-                filtered.add(teacher);
-                String subtitle = teacher.details().isBlank() ? "" : "\n" + teacher.details();
-                names.add(teacher.name() + subtitle);
-                if (names.size() >= 120) break;
+            if (query.isEmpty()) {
+                if (!mine.isEmpty()) {
+                    hint.setText("Твои преподаватели · остальных ищи через поиск");
+                    hint.setVisibility(View.VISIBLE);
+                    for (OfficialTiu.PersonalTeacher item : mine) {
+                        Schedule.Group teacher = item.teacher();
+                        filtered.add(teacher);
+                        String subtitle = !item.subjects().isBlank() ? item.subjects() : teacher.details();
+                        names.add(subtitle.isBlank() ? teacher.name() : teacher.name() + "\n" + subtitle);
+                    }
+                } else {
+                    hint.setText("Введи фамилию или кафедру для поиска");
+                    hint.setVisibility(View.VISIBLE);
+                    for (Schedule.Group teacher : teachers) {
+                        filtered.add(teacher);
+                        String subtitle = teacher.details().isBlank() ? "" : "\n" + teacher.details();
+                        names.add(teacher.name() + subtitle);
+                        if (names.size() >= 60) break;
+                    }
+                }
+            } else {
+                hint.setVisibility(View.GONE);
+                for (OfficialTiu.PersonalTeacher item : mine) {
+                    Schedule.Group teacher = item.teacher();
+                    if (!groupKey(teacher.name()).contains(query)
+                            && !groupKey(teacher.details()).contains(query)
+                            && !groupKey(item.subjects()).contains(query)) continue;
+                    filtered.add(teacher);
+                    String subtitle = !item.subjects().isBlank() ? item.subjects() : teacher.details();
+                    names.add(subtitle.isBlank() ? teacher.name() : teacher.name() + "\n" + subtitle);
+                }
+                for (Schedule.Group teacher : teachers) {
+                    if (names.size() >= 120) break;
+                    if (myUrls.contains(teacher.url().toString())) continue;
+                    if (!groupKey(teacher.name()).contains(query)
+                            && !groupKey(teacher.details()).contains(query)) continue;
+                    filtered.add(teacher);
+                    String subtitle = teacher.details().isBlank() ? "" : "\n" + teacher.details();
+                    names.add(teacher.name() + subtitle);
+                }
             }
             adapter.setNotifyOnChange(false);
             adapter.clear();
@@ -1106,7 +1145,7 @@ public final class MainActivity extends Activity {
                 int electiveCount = store.electives().size();
                 setting(tools, "Элективы", electiveCount == 0 ? "Добавить свои пары в расписание" : "Добавлено: " + electiveCount,
                         () -> openSettingsPage("electives"));
-                setting(tools, "Расписание преподавателей", "Поиск по ФИО и кафедре", this::chooseTeacher);
+                setting(tools, "Расписание преподавателей", "Твои преподаватели и поиск по ТИУ", this::chooseTeacher);
                 setting(tools, "Логин и пароль ТИУ", "Хранилище для зачётки и QR",
                         () -> startActivity(new Intent(this, CredentialVaultActivity.class)));
                 setting(tools, "Добавить плитку QR в шторку", "Быстрые настройки Android",

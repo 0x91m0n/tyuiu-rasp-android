@@ -229,6 +229,47 @@ final class OfficialTiu {
         return value.toLowerCase(Schedule.RU).replace('ё', 'е').replaceAll("[^\\p{L}\\p{N}]+", "");
     }
 
+    record PersonalTeacher(Schedule.Group teacher, String subjects) {}
+
+    private static final class TeacherStats {
+        final Schedule.Group teacher;
+        int count;
+        final java.util.LinkedHashSet<String> subjects = new java.util.LinkedHashSet<>();
+        TeacherStats(Schedule.Group teacher) { this.teacher = teacher; }
+    }
+
+    static List<PersonalTeacher> personalTeachers(Schedule schedule, String subgroup, List<Schedule.Group> catalog) {
+        if (schedule == null || catalog == null || catalog.isEmpty()) return List.of();
+        var statsByUrl = new java.util.LinkedHashMap<String, TeacherStats>();
+        for (Schedule.Lesson lesson : schedule.lessons) {
+            if (!Schedule.matches(lesson, subgroup)) continue;
+            for (String name : splitNames(lesson.teacher())) {
+                List<Schedule.Group> matches = matchTeachers(catalog, name);
+                if (matches.size() != 1) continue;
+                Schedule.Group matched = matches.get(0);
+                String key = matched.url().toString();
+                TeacherStats stats = statsByUrl.computeIfAbsent(key, ignored -> new TeacherStats(matched));
+                stats.count++;
+                if (!lesson.title().isBlank()) stats.subjects.add(lesson.title().trim());
+            }
+        }
+        var sorted = new ArrayList<>(statsByUrl.values());
+        sorted.sort((a, b) -> {
+            int byCount = Integer.compare(b.count, a.count);
+            if (byCount != 0) return byCount;
+            return a.teacher.name().compareToIgnoreCase(b.teacher.name());
+        });
+        var result = new ArrayList<PersonalTeacher>(sorted.size());
+        for (TeacherStats stats : sorted) {
+            var subjectList = new ArrayList<>(stats.subjects);
+            String summary = subjectList.size() <= 3
+                    ? String.join(", ", subjectList)
+                    : String.join(", ", subjectList.subList(0, 3)) + "…";
+            result.add(new PersonalTeacher(stats.teacher, summary));
+        }
+        return result;
+    }
+
     private static String[] normTokens(String value) {
         if (value == null) return new String[0];
         String cleaned = value.toLowerCase(Schedule.RU).replace('ё', 'е').trim();
